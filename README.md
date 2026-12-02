@@ -1,198 +1,188 @@
-# Source Estimate
+<h1 align="center">Estimate Source Activity with an Inverse Operator</h1>
+
+<p align="center">
+  Applies a pre-computed inverse operator to evoked MEG/EEG data (or to averaged epochs) with MNE-Python and produces source estimates (STCs), optionally morphed to fsaverage, with QC figures and an HTML report.
+</p>
+
+<p align="center">
+  <a href="https://github.com/brainlife/abcd-spec"><img src="https://img.shields.io/badge/ABCD_Spec-v1.1-green.svg" alt="ABCD Spec v1.1"></a>
+  <a href="https://doi.org/10.25663/brainlife.app.906"><img src="https://img.shields.io/badge/Brainlife-brainlife.app.906-blue.svg" alt="Run on brainlife.io"></a>
+  <a href="license.txt"><img src="https://img.shields.io/badge/License-AGPL--3.0-lightgrey.svg" alt="License"></a>
+</p>
+
+## At a glance
 
 <!-- brainlife-app:begin (generated from the App manifest; edit the manifest, not this block) -->
 
-> **Apply a pre-computed inverse operator to evoked MEG/EEG data and produce source estimates (STCs).**
+> **Applies a pre-computed inverse operator to evoked MEG/EEG data (or to averaged epochs) with MNE-Python and produces source estimates (STCs), optionally morphed to fsaverage, with QC figures and an HTML report.**
 
-Uses mne.minimum_norm.apply_inverse to produce one STC per evoked condition (or one from the averaged epochs if no evoked file is given), optionally morphed to fsaverage, with QC figures and an HTML report. Needs an inverse operator (e.g. from app-inverse-v2) and either evoked or epochs data; the FreeSurfer subject is used for surface plots and morphing.
+Calls `mne.minimum_norm.apply_inverse` once per evoked condition and saves one STC per condition, named after the `comment` of each evoked object. The sensor data come from `epo` (averaged to a single grand-average evoked) if that file is given, otherwise from `evoked` (single or multi-condition). Each evoked gets an EEG average-reference projection (if it has EEG channels), a `(None, 0)` baseline correction and an optional crop to `tmin`-`tmax`. With `morph_to_fsaverage` the STCs are also morphed to fsaverage. The FreeSurfer subject (`freesurfer`) is used for the brain-surface plots and the morph; without it the fsaverage template is used for the plots. Writes the STCs to `out_dir`, figures to `out_figs`, `out_report/report.html` and a `product.json` with status messages, the peak vertex of the grand average and figure thumbnails. Use it as the last step of the source reconstruction pipeline, after the Inverse Operator app.
 
 | | |
 |---|---|
-| 📥 **Inputs** | `neuro/meeg/mne/forward-inverse` · `neuro/freesurfer` (optional) · `neuro/meeg/mne/epochs` (optional) · `neuro/meeg/mne/evoked` (optional) |
-| 📤 **Outputs** | `neuro/meeg/stc` · `report/html` |
-| 🐳 **Container** | `brainlifemeeg/mne-freesurfer:1.12.1-7.4.1` |
-| ⚙️ **Resources** | 1 CPUs · 40 GB memory · 4 h walltime |
-| 🔑 **Requires** | `FREESURFER_LICENSE`, `FS_LICENSE` |
-| 🔗 **Run it** | [doi.org/10.25663/brainlife.app.906](https://doi.org/10.25663/brainlife.app.906) |
+| **Inputs** | `neuro/meeg/mne/forward-inverse` · `neuro/meeg/mne/epochs` (optional) · `neuro/meeg/mne/evoked` (optional) · `neuro/freesurfer` (optional) |
+| **Outputs** | `neuro/meeg/stc` · `generic/image/png` · `report/html` |
+| **Container** | `brainlifemeeg/mne-freesurfer:1.12.1-7.4.1` |
+| **Resources** | 1 CPU · 40 GB memory · 4 h walltime |
+| **Requires** | `FS_LICENSE` or `FREESURFER_LICENSE` |
+| **Run it** | [doi.org/10.25663/brainlife.app.906](https://doi.org/10.25663/brainlife.app.906) |
 
-#### 📥 Inputs
+#### Inputs
 
 | Input | Datatype | Required | Description |
 |---|---|---|---|
-| `inverse` | `neuro/meeg/mne/forward-inverse` | yes | Inverse operator (inv.fif) from an inverse-operator App. |
-| `freesurfer` | `neuro/freesurfer` | no | Optional FreeSurfer subject directory for brain-surface plots and fsaverage morphing. |
-| `epo` | `neuro/meeg/mne/epochs` | no | Optional epochs, averaged to one evoked when no evoked input is given. |
-| `evoked` | `neuro/meeg/mne/evoked` | no | Optional evoked data, single or multi-condition; takes priority over epochs. |
+| `inverse` | `neuro/meeg/mne/forward-inverse` | yes | Inverse operator from the Inverse Operator app (read with `mne.minimum_norm.read_inverse_operator`). |
+| `epo` | `neuro/meeg/mne/epochs` | no | Epoched data, averaged to a single grand-average evoked. Takes priority over `evoked` when its file exists (also accepted under the key `epochs`). One of `epo`/`evoked` is required. |
+| `evoked` | `neuro/meeg/mne/evoked` | no | Evoked data, single or multi-condition; one STC per condition. Used when no `epo` file is given. One of `epo`/`evoked` is required. |
+| `freesurfer` | `neuro/freesurfer` | no | FreeSurfer subject directory, used for the brain-surface plots and for morphing to fsaverage. The registration on brainlife.io delivers it under the key `output`, which `main.py` also reads. Without it the fsaverage template is used for the plots. |
 
-#### 📤 Outputs
+#### Outputs
 
 | Output | Datatype | Description |
 |---|---|---|
-| `out_dir` | `neuro/meeg/stc` | Source estimates (STC), one per condition, plus fsaverage-morphed copies if requested. |
-| `out_report` | `report/html` | HTML report with the source estimates and QC figures. |
+| `out_dir` | `neuro/meeg/stc` (tag `stc`) | Source estimates (`source_estimate[_<label>]-lh.stc` / `-rh.stc`), one pair per condition, plus fsaverage-morphed copies (`source_estimate_fsaverage[_<label>]-lh.stc` / `-rh.stc`) if `morph_to_fsaverage` is true. |
+| `out_figs` | `generic/image/png` | Evoked butterfly plot, source time courses per condition (and grand average), brain-surface filmstrips (`brain_lh.png`, `brain_rh.png` and their `_thumb` versions). |
+| `out_report` | `report/html` | HTML QC report (`report.html`) with the figures and an interactive STC viewer per condition. |
 
 <details>
-<summary><b>⚙️ Parameters</b> (5)</summary>
+<summary><b>Parameters</b> (8)</summary>
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `method` | enum |  | Inverse method: dSPM, sLORETA, MNE or eLORETA (default dSPM). Options: `dSPM`, `MNE`, `eLORETA`, `sLORETA`. |
-| `snr` | number | `3` | Assumed signal-to-noise ratio; sets lambda2 = 1/SNR^2 (3 for averaged evoked data, 1-2 for noisy data). |
-| `pick_ori` | string | `None` | Source orientation constraint: empty/None for free orientation or normal. |
-| `tmin` | number |  | If set, crops each evoked to start at tmin before applying the inverse. (s) |
-| `tmax` | number |  | If set, crops each evoked to end at tmax before applying the inverse. (s) |
+| `method` | enum | `dSPM` | Inverse method: `dSPM`, `sLORETA`, `MNE` or `eLORETA`. Blank = `dSPM`. |
+| `snr` | number | `3.0` | Assumed signal-to-noise ratio; sets the regularization `lambda2 = 1/snr^2`. Blank = 3.0. |
+| `pick_ori` | string | `None` | Source orientation passed to `apply_inverse`: blank/`None` combines the orientations, `normal` keeps the surface-normal component. |
+| `tmin` | number | `None` | If set, crops each evoked to start at `tmin` (s) before applying the inverse. Blank = no crop at the start. |
+| `tmax` | number | `None` | If set, crops each evoked to end at `tmax` (s) before applying the inverse. Blank = no crop at the end. |
+| `morph_to_fsaverage` | boolean | `false` | If true, also saves each STC morphed to fsaverage (skipped when the subject already is `fsaverage`). |
+| `subject` | string | `None` | FreeSurfer subject name. Blank = detected from the `freesurfer` directory, or `fsaverage` without one. |
+| `subjects_dir` | string | `None` | FreeSurfer `SUBJECTS_DIR`. Blank = detected from the `freesurfer` directory, or the fsaverage template location without one. |
 
 </details>
 
-📚 **References used by this App:**
-- Hayashi S, et al. brainlife.io: a decentralized and open-source cloud platform to support neuroscience research. Nat Methods 21:809-813 (2024). [doi:10.1038/s41592-024-02237-2](https://doi.org/10.1038/s41592-024-02237-2)
-- Gramfort A, et al. MEG and EEG data analysis with MNE-Python. Front Neurosci 7:267 (2013). [doi:10.3389/fnins.2013.00267](https://doi.org/10.3389/fnins.2013.00267)
-
 <!-- brainlife-app:end -->
 
-[![Run on Brainlife.io](https://img.shields.io/badge/Brainlife-bl.app.906-blue.svg)](https://doi.org/10.25663/brainlife.app.906)
+## Running the App
 
-## Description
+### On brainlife.io
 
-Applies a pre-computed inverse operator to evoked MEG/EEG data to produce source estimates
-(STCs), using `mne.minimum_norm.apply_inverse`. The evoked input may contain multiple conditions
-(e.g. produced by an evoked app with `by_event_type=True`); in that case the app loops over every
-condition and saves one STC per condition, named after the `comment` field of each evoked object
-(e.g. `"13"`, `"Dir-Ext"`). If no evoked file is given, epochs are averaged to a single grand-mean
-evoked first. STCs can optionally be morphed to the fsaverage template for group comparison.
+1. Open the App page: [doi.org/10.25663/brainlife.app.906](https://doi.org/10.25663/brainlife.app.906).
+2. Select the inverse operator (`inverse`) and either epochs (`epo`) or evoked data (`evoked`); if both are selected, `epo` is used. Optionally select a FreeSurfer subject (`freesurfer`) for brain-surface plots and morphing.
+3. Set `method`, `snr`, `pick_ori` and `tmin`/`tmax` as needed; the defaults are listed under Configuration Parameters. `morph_to_fsaverage`, `subject` and `subjects_dir` are read from `config.json` but are not offered by the registered App form.
+4. Press **Execute**. The source estimates (`out_dir`, `neuro/meeg/stc`) and the HTML report (`out_report`, `report/html`) are saved to the project.
 
-The app generates:
-- one source estimate (STC) per condition
-- the same STC(s) morphed to fsaverage space, if `morph_to_fsaverage` is set
-- QC figures (evoked butterfly, source time course, brain surface filmstrip)
-- an HTML report with all condition STCs
-- a `product.json` with status/diagnostic messages and figure thumbnails
+### Locally
 
-## Inputs
+Requires Singularity/Apptainer, which pulls the image `brainlifemeeg/mne-freesurfer:1.12.1-7.4.1` named in `main`, and a FreeSurfer license.
 
-- **`inverse`** (`neuro/meeg/mne/forward-inverse`): inverse operator (`inv.fif`) from
-  app-inverse-v2 (required)
-- **`evoked`** (`neuro/meeg/mne/evoked`): evoked data — single or multi-condition (one of
-  `evoked`/`epo` required; `evoked` takes priority if both are given)
-- **`epo`** (`neuro/meeg/mne/epochs`): epoched data, averaged to a single grand-mean evoked if no
-  `evoked` file is given (also accepted under the legacy config key `epochs` as a fallback alias
-  for the same path) (one of `evoked`/`epo` required)
-- **`freesurfer`** (`neuro/freesurfer`): FreeSurfer subject directory, used for brain-surface
-  plots and for morphing to fsaverage (also accepted under the config key `output` as a fallback
-  alias for the same path) (optional — falls back to the built-in fsaverage template for plots if
-  absent)
-
-## Outputs
-
-- `out_dir/source_estimate-lh.stc` / `source_estimate-rh.stc` (`neuro/meeg/stc`): source estimate
-  (single-condition input)
-- `out_dir/source_estimate_<label>-lh.stc` / `-rh.stc`: one STC pair per condition
-  (multi-condition evoked input)
-- `out_dir/source_estimate_fsaverage[-<label>]-lh.stc` / `-rh.stc`: STC(s) morphed to fsaverage
-  space (only if `morph_to_fsaverage=true` and the FreeSurfer subject isn't already `fsaverage`)
-- `out_figs/evoked_butterfly.png`: evoked butterfly plot (grand average across conditions)
-- `out_figs/source_time_course_<label>.png` (per condition) and
-  `out_figs/source_time_course_grandavg.png` (grand average, only when there are multiple
-  conditions): mean source amplitude over time, left/right hemisphere side by side
-- `out_figs/brain_lh.png` / `out_figs/brain_rh.png`: brain surface filmstrip at several timepoints
-  around the peak, grand-average STC
-- `out_report/report.html` (`report/html`): interactive HTML report with the evoked butterfly,
-  source time course figures, and per-condition STC viewers
-- `product.json`: Brainlife.io metadata — status/diagnostic messages and figure thumbnails
+1. Clone the App with its submodules:
+   ```bash
+   git clone --recurse-submodules --branch v1.0 https://github.com/BrainlifeMEEG/source-estimate.git
+   cd source-estimate
+   ```
+2. Create a `config.json` with the inputs and the parameters (blank values mean "not set"):
+   ```json
+   {
+       "inverse": "/path/to/inverse-inv.fif",
+       "evoked": "/path/to/sub-01_task-example_ave.fif",
+       "epo": "",
+       "freesurfer": "/path/to/freesurfer/sub-01",
+       "method": "dSPM",
+       "snr": 3.0,
+       "pick_ori": "",
+       "tmin": "",
+       "tmax": "",
+       "morph_to_fsaverage": false,
+       "subject": "",
+       "subjects_dir": ""
+   }
+   ```
+3. Point `FS_LICENSE` at your FreeSurfer license file (or put its text in `FREESURFER_LICENSE`) and run it:
+   ```bash
+   export FS_LICENSE=/path/to/freesurfer_license.txt
+   ./main
+   ```
+   which executes `singularity --silent exec docker://brainlifemeeg/mne-freesurfer:1.12.1-7.4.1 python3 main.py`. Outputs are written to `out_dir/`, `out_figs/` and `out_report/`, plus `product.json`. `main` stops with an error if neither license variable is set. It stages the license as `license.txt` in the working directory, which overwrites this repository's own `license.txt`; restore it with `git checkout license.txt` after a local run.
 
 ## Configuration Parameters
 
 | key | type | default | description |
 |---|---|---|---|
-| `method` | string (enum) | `dSPM` | Inverse method passed to `mne.minimum_norm.apply_inverse`: `dSPM`, `sLORETA`, `MNE`, or `eLORETA`. |
-| `snr` | number | `3.0` | Assumed signal-to-noise ratio; sets the regularization parameter λ² = 1/SNR². Use `3.0` for averaged evoked data, `1.0`–`2.0` for single trials/noisy data. |
-| `pick_ori` | string | `""` (free orientation) | Source orientation constraint: empty/`None` for free orientation, `normal` for surface-normal only (one dipole per vertex instead of three). |
-| `tmin` | number \| null | `null` | If set, crops each evoked to `[tmin, tmax]` seconds before applying the inverse. |
-| `tmax` | number \| null | `null` | If set, crops each evoked to `[tmin, tmax]` seconds before applying the inverse. |
-| `morph_to_fsaverage` | boolean | `false` | If `true`, morphs each STC to the fsaverage template (skipped automatically if the FreeSurfer subject is already `fsaverage`). |
-| `subject` | string | `""` (auto) | FreeSurfer subject name; auto-detected from the `freesurfer`/`output` input directory if not set, or `fsaverage` if no FreeSurfer input is given. |
-| `subjects_dir` | string | `""` (auto) | FreeSurfer `SUBJECTS_DIR`; auto-detected from the `freesurfer`/`output` input directory if not set. |
+| `method` | enum (`dSPM`, `sLORETA`, `MNE`, `eLORETA`) | `dSPM` | Inverse method passed to `mne.minimum_norm.apply_inverse`. Blank = `dSPM`; any other value is a fatal error. |
+| `snr` | number | `3.0` | Assumed signal-to-noise ratio; sets the regularization parameter `lambda2 = 1/snr^2`. Use about 3 for averaged evoked data and 1-2 for single trials or noisy data. Blank (or 0) = 3.0; a non-numeric value is a fatal error. |
+| `pick_ori` | string | `None` | Source orientation passed to `apply_inverse`. Blank or `None` = the default of `apply_inverse` (orientations combined, one value per vertex); `normal` = surface-normal component only. Any other value is passed to MNE unchanged, and a value MNE rejects is a fatal error. |
+| `tmin` | number | `None` | If set, each evoked is cropped to `[tmin, tmax]` seconds before applying the inverse. Blank = no crop at the start. A non-numeric value is a fatal error. |
+| `tmax` | number | `None` | If set, each evoked is cropped to `[tmin, tmax]` seconds before applying the inverse. Blank = no crop at the end. A non-numeric value is a fatal error. |
+| `morph_to_fsaverage` | boolean | `false` | If true, morphs each STC to the fsaverage template and saves it as `source_estimate_fsaverage[_<label>]`. Skipped (with a message) when the FreeSurfer subject is already `fsaverage`, and skipped when no FreeSurfer subject can be determined. A failed morph is a warning, not an error. |
+| `subject` | string | `None` | FreeSurfer subject name. Blank = the name of the `freesurfer` directory (or of its first sub-directory containing `mri`), or `fsaverage` when there is no FreeSurfer input. |
+| `subjects_dir` | string | `None` | FreeSurfer `SUBJECTS_DIR`. Blank = the parent of the `freesurfer` directory (or the `freesurfer` directory itself when the subject is a sub-directory), or the location of the fsaverage template when there is no FreeSurfer input. |
 
-## Usage
-
-### Running on Brainlife.io
-
-1. Select the inverse operator (`inverse`) and either `evoked` or `epo` sensor data as inputs
-   (`evoked` takes priority if both are given).
-2. Optionally select a FreeSurfer subject directory (`freesurfer`) for brain-surface plots and
-   morphing.
-3. Set `method`, `snr`, `pick_ori`, `tmin`/`tmax`, and `morph_to_fsaverage` if the defaults are
-   not appropriate.
-4. Submit the process.
-5. Review the QC figures and the interactive HTML report in the output viewer.
-
-### Local Testing
-
-```bash
-# Edit config.json to point "inverse" and "evoked" (or "epo") at real files, and "freesurfer"
-# at a FreeSurfer subject directory, then:
-python main.py
-```
+The input keys (`inverse`, `epo`, `evoked`, `freesurfer`) are described under Inputs; `main.py` also reads the fallback keys `epochs` (for `epo`) and `output` (for `freesurfer`).
 
 ## Technical Details
 
 The app:
 
-1. Loads the inverse operator from app-inverse-v2.
-2. Loads sensor data — `evoked` (prioritized) or `epo` (averaged to one grand-mean evoked).
-3. Adds an EEG average reference projection (if EEG channels are present), applies baseline
-   correction (always `(None, 0)`), and crops to `tmin`/`tmax` if set.
-4. For each condition, runs `apply_inverse(evoked, inverse_operator, λ², method, pick_ori)` and
-   saves one STC.
-5. If `morph_to_fsaverage` is set, computes the morph once (from the first condition) and reuses
-   it for all other conditions; skipped automatically if the FreeSurfer subject is `fsaverage`.
-6. Generates QC figures from the grand-average STC (evoked butterfly, source time course, brain
-   surface filmstrip).
-7. Saves an HTML report with all condition STCs.
+1. Loads the inverse operator (`inverse`). A missing or unreadable file is a fatal error, written to `product.json` and stderr.
+2. Loads the sensor data: `epo` if its file exists (averaged with `Epochs.average()` into one evoked, labelled `grand_average`), otherwise `evoked` (all conditions in the file). If the configured `evoked` path does not exist, it also tries `evokeds_ave.fif`, `ave.fif` and `evoked-ave.fif` in the same directory.
+3. Adds an EEG average-reference projection (if EEG channels are present), applies baseline correction (always `(None, 0)`) and crops to `tmin`/`tmax` if set.
+4. For each condition, runs `apply_inverse(evoked, inverse_operator, lambda2, method, pick_ori)`, saves the STC to `out_dir` and reads it back to check that it loads. Condition labels are the evoked `comment` with characters other than letters, digits, `_` and `-` replaced by `_` (`cond<n>` if empty); the label is added to the file names only when there is more than one condition.
+5. If `morph_to_fsaverage` is set, computes the morph once (from the first condition) and reuses it for the other conditions; the morph is skipped when the FreeSurfer subject is `fsaverage`. If `fsaverage` is not in `subjects_dir`, it is fetched with `mne.datasets.fetch_fsaverage`.
+6. Generates QC figures: the evoked butterfly plot (grand average across conditions), one source time course figure per condition (left and right hemisphere side by side; plus a grand-average figure when there are several conditions), and, per hemisphere, a brain-surface filmstrip of the grand-average STC at up to 6 time points from 0 ms to the end of the data, with the peak vertex marked. The filmstrips are saved at two resolutions: full size for `out_figs` and the report, and a small `_thumb` version embedded in `product.json` to keep it under the 1 MB limit. A failed figure is a warning, not an error.
+7. Saves an HTML report with the butterfly plot, the time courses, an interactive STC viewer per condition and the filmstrips, then writes `product.json`.
 
 Notes:
-- Baseline correction is always applied (`(None, 0)`) — epochs should cover at least 200 ms
-  pre-stimulus.
-- Brain surface plots require a FreeSurfer directory via the `freesurfer`/`output` input; they
-  fall back to the built-in fsaverage template if absent.
-- STC files are saved with MNE's default naming convention (`-lh.stc` / `-rh.stc` for surface
-  STCs).
-- Container image: `docker://brainlifemeeg/mne-freesurfer:1.12.1-7.4.1`.
+- Baseline correction is always applied (`(None, 0)`): the data should cover at least 200 ms pre-stimulus.
+- Without a `freesurfer` input, the plots use the fsaverage template, which `mne.datasets.fetch_fsaverage` downloads if it is not already available.
+- STC files use MNE's naming convention (`-lh.stc` / `-rh.stc` for surface source spaces).
 
 ## Pipeline Position
 
 This app is the last step of the source reconstruction pipeline:
 
 ```
-app-coreg-v2 ──→ app-bem-v2 ──→ app-forward-v2 ──→ app-inverse-v2 ──→ [app-source-estimate-v2]
-                                                          ↑
-                                             app-noise-covariance-v2
+Coregistration --> BEM --> Forward Model --> Inverse Operator --> [Source Estimate]
+                                                  ^
+                                          Noise Covariance
 ```
+
+Based on: https://github.com/guiomar/app-source-estimate
+
+## Citing
+
+If you use this App, please cite it, the software it builds on and brainlife.io:
+
+- Estimate Source Activity with an Inverse Operator. brainlife.io App. [doi:10.25663/brainlife.app.906](https://doi.org/10.25663/brainlife.app.906)
+- Gramfort A, et al. MEG and EEG data analysis with MNE-Python. Front Neurosci 7(267):1-13 (2013). [doi:10.3389/fnins.2013.00267](https://doi.org/10.3389/fnins.2013.00267)
+- Hayashi S, Caron BA, Heinsfeld AS, et al. brainlife.io: a decentralized and open-source cloud platform to support neuroscience research. *Nature Methods* 21:809–813 (2024). [doi:10.1038/s41592-024-02237-2](https://doi.org/10.1038/s41592-024-02237-2)
+- Avesani P, McPherson B, Hayashi S, et al. The open diffusion data derivatives, brain data upcycling via integrated publishing of derivatives and reproducible open cloud services. *Scientific Data* 6:69 (2019). [doi:10.1038/s41597-019-0073-y](https://doi.org/10.1038/s41597-019-0073-y)
 
 ## Authors
 
 - Guiomar Niso (https://github.com/guiomar)
 - Antonio Caulín (https://github.com/AntonioCauAt)
 - Maximilien Chaumon (https://github.com/dnacombo)
-- obVdo (https://github.com/obVdo)
+- Anandapadmanabhan Unnikrishnan (https://github.com/obVdo)
 
-Based on: https://github.com/guiomar/app-source-estimate
+## Funding
 
-## Citations
+[![Wellcome-226486/Z/22/Z](https://img.shields.io/badge/Wellcome-226486%2FZ%2F22%2FZ-purple.svg)](https://wellcome.org/)
+[![NIH-NINDS-U24NS140384](https://img.shields.io/badge/NIH_NINDS-U24NS140384-green.svg)](https://reporter.nih.gov/project-details/11261037)
+[![NIH-NINDS-UM1NS132207](https://img.shields.io/badge/NIH_NINDS-UM1NS132207-green.svg)](https://reporter.nih.gov/project-details/11411328)
+[![NIH-NIBIB-R01EB029272](https://img.shields.io/badge/NIH_NIBIB-R01EB029272-green.svg)](https://reporter.nih.gov/project-details/10262925)
+[![NIH-NIBIB-R01EB030896](https://img.shields.io/badge/NIH_NIBIB-R01EB030896-green.svg)](https://reporter.nih.gov/project-details/10428625)
+[![NIH-NIMH-R01MH126699](https://img.shields.io/badge/NIH_NIMH-R01MH126699-green.svg)](https://reporter.nih.gov/project-details/10460628)
+[![NIH-NIDCD-R01DC020088](https://img.shields.io/badge/NIH_NIDCD-R01DC020088-green.svg)](https://reporter.nih.gov/project-details/11140284)
+[![NSF-BCS-1734853](https://img.shields.io/badge/NSF_BCS-1734853-blue.svg)](https://www.nsf.gov/awardsearch/showAward?AWD_ID=1734853)
+[![NSF-BCS-2203524](https://img.shields.io/badge/NSF_BCS-2203524-blue.svg)](https://www.nsf.gov/awardsearch/showAward?AWD_ID=2203524)
+[![NSF-IIS-1636893](https://img.shields.io/badge/NSF_IIS-1636893-blue.svg)](https://www.nsf.gov/awardsearch/showAward?AWD_ID=1636893)
+[![NSF-OAC-2148729](https://img.shields.io/badge/NSF_OAC-2148729-blue.svg)](https://www.nsf.gov/awardsearch/showAward?AWD_ID=2148729)
+[![NSF-IIS-1912270](https://img.shields.io/badge/NSF_IIS-1912270-blue.svg)](https://www.nsf.gov/awardsearch/showAward?AWD_ID=1912270)
+[![NSF-IIS-2148700](https://img.shields.io/badge/NSF_IIS-2148700-blue.svg)](https://www.nsf.gov/awardsearch/showAward?AWD_ID=2148700)
+[![NSF-OAC-1916518](https://img.shields.io/badge/NSF_OAC-1916518-blue.svg)](https://www.nsf.gov/awardsearch/showAward?AWD_ID=1916518)
+[![ANR-20-NEUC-0004](https://img.shields.io/badge/ANR-20--NEUC--0004-orange.svg)](https://anr.fr/Project-ANR-20-NEUC-0004/)
 
-- Hayashi, S., Caron, B.A., Heinsfeld, A.S. et al. brainlife.io: a decentralized and open-source cloud platform to support neuroscience research. Nat Methods 21, 809–813 (2024). https://doi.org/10.1038/s41592-024-02237-2
-- Gramfort, A., Luessi, M., Larson, E., et al. MEG and EEG data analysis with MNE-Python. Front. Neurosci. 7, 267 (2013). https://doi.org/10.3389/fnins.2013.00267
-
-## Funding Acknowledgement
-
-brainlife.io is publicly funded and for the sustainability of the project it is helpful to acknowledge the use of the platform. We kindly ask that you acknowledge the funding below in your code and publications.
-
-[![NSF-BCS-1734853](https://img.shields.io/badge/NSF_BCS-1734853-blue.svg)](https://nsf.gov/awardsearch/showAward?AWD_ID=1734853)
-[![NSF-BCS-1636893](https://img.shields.io/badge/NSF_BCS-1636893-blue.svg)](https://nsf.gov/awardsearch/showAward?AWD_ID=1636893)
-[![NSF-ACI-1916518](https://img.shields.io/badge/NSF_ACI-1916518-blue.svg)](https://nsf.gov/awardsearch/showAward?AWD_ID=1916518)
-[![NSF-IIS-1912270](https://img.shields.io/badge/NSF_IIS-1912270-blue.svg)](https://nsf.gov/awardsearch/showAward?AWD_ID=1912270)
-[![NIH-NIBIB-R01EB029272](https://img.shields.io/badge/NIH_NIBIB-R01EB029272-green.svg)](https://grantome.com/grant/NIH/R01-EB029272-01)
-[![NIH-NIBIB-R01EB030896](https://img.shields.io/badge/NIH_NIBIB-R01EB030896-green.svg)](https://grantome.com/grant/NIH/R01-EB030896-01)
+<sub>brainlife.io, which runs this App, is publicly funded by Wellcome, the U.S. National Institutes of Health and the U.S. National Science Foundation; acknowledging that support helps keep it running. These Apps were also supported by the French Agence Nationale de la Recherche (ANR-20-NEUC-0004).</sub>
 
 ## License
 
