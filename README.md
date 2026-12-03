@@ -102,7 +102,7 @@ Requires Singularity/Apptainer, which pulls the image `brainlifemeeg/mne-freesur
    export FS_LICENSE=/path/to/freesurfer_license.txt
    ./main
    ```
-   which executes `singularity --silent exec docker://brainlifemeeg/mne-freesurfer:1.12.1-7.4.1 python3 main.py`. Outputs are written to `out_dir/`, `out_figs/` and `out_report/`, plus `product.json`. `main` stops with an error if neither license variable is set. It stages the license as `license.txt` in the working directory, which overwrites this repository's own `license.txt`; restore it with `git checkout license.txt` after a local run.
+   which executes `singularity --silent exec docker://brainlifemeeg/mne-freesurfer:1.12.1-7.4.1 python3 main.py`. Outputs are written to `out_dir/`, `out_figs/` and `out_report/`, plus `product.json`. `main` stops with an error if neither license variable is set. It stages the license as `freesurfer_license.txt` in the working directory (private, git-ignored, removed when the job ends); this repository's own `license.txt` is not touched.
 
 ## Configuration Parameters
 
