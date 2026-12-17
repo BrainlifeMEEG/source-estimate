@@ -40,7 +40,7 @@ Calls `mne.minimum_norm.apply_inverse` once per evoked condition and saves one S
 
 | Output | Datatype | Description |
 |---|---|---|
-| `out_dir` | `neuro/meeg/stc` (tag `stc`) | Source estimates (`source_estimate[_<label>]-lh.stc` / `-rh.stc`), one pair per condition, plus fsaverage-morphed copies (`source_estimate_fsaverage[_<label>]-lh.stc` / `-rh.stc`) if `morph_to_fsaverage` is true. |
+| `out_dir` | `neuro/meeg/stc` (tag `stc`) | Source estimates: `inv-lh.stc` / `inv-rh.stc` (the names the `neuro/meeg/stc` datatype requires) for a single condition; with several conditions one pair per condition, `inv_<label>-lh.stc` / `-rh.stc`. Plus fsaverage-morphed copies (`inv_fsaverage[_<label>]-lh.stc` / `-rh.stc`) if `morph_to_fsaverage` is true. |
 | `out_figs` | `generic/image/png` | Evoked butterfly plot, source time courses per condition (and grand average), brain-surface filmstrips (`brain_lh.png`, `brain_rh.png` and their `_thumb` versions). |
 | `out_report` | `report/html` | HTML QC report (`report.html`) with the figures and an interactive STC viewer per condition. |
 
@@ -113,7 +113,7 @@ Requires Singularity/Apptainer, which pulls the image `brainlifemeeg/mne-freesur
 | `pick_ori` | string | `None` | Source orientation passed to `apply_inverse`. Blank or `None` = the default of `apply_inverse` (orientations combined, one value per vertex); `normal` = surface-normal component only. Any other value is passed to MNE unchanged, and a value MNE rejects is a fatal error. |
 | `tmin` | number | `None` | If set, each evoked is cropped to `[tmin, tmax]` seconds before applying the inverse. Blank = no crop at the start. A non-numeric value is a fatal error. |
 | `tmax` | number | `None` | If set, each evoked is cropped to `[tmin, tmax]` seconds before applying the inverse. Blank = no crop at the end. A non-numeric value is a fatal error. |
-| `morph_to_fsaverage` | boolean | `false` | If true, morphs each STC to the fsaverage template and saves it as `source_estimate_fsaverage[_<label>]`. Skipped (with a message) when the FreeSurfer subject is already `fsaverage`, and skipped when no FreeSurfer subject can be determined. A failed morph is a warning, not an error. |
+| `morph_to_fsaverage` | boolean | `false` | If true, morphs each STC to the fsaverage template and saves it as `inv_fsaverage[_<label>]`. Skipped (with a message) when the FreeSurfer subject is already `fsaverage`, and skipped when no FreeSurfer subject can be determined. A failed morph is a warning, not an error. |
 | `subject` | string | `None` | FreeSurfer subject name. Blank = the name of the `freesurfer` directory (or of its first sub-directory containing `mri`), or `fsaverage` when there is no FreeSurfer input. |
 | `subjects_dir` | string | `None` | FreeSurfer `SUBJECTS_DIR`. Blank = the parent of the `freesurfer` directory (or the `freesurfer` directory itself when the subject is a sub-directory), or the location of the fsaverage template when there is no FreeSurfer input. |
 

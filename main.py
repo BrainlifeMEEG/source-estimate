@@ -5,8 +5,9 @@ Inputs : inverse_operator-inv.fif (from app-inverse-v2),
          epochs or evoked FIF (sensor data).
          If the evoked FIF contains multiple conditions (from by_event_type=True),
          one STC is saved per condition.
-Outputs: source_estimate[-<condition>]-stc files,
-         source_estimate_fsaverage[-<condition>]-stc (morphed).
+Outputs: inv[_<condition>]-lh/rh.stc files (inv-lh.stc / inv-rh.stc for a single
+         condition, the names the neuro/meeg/stc datatype requires),
+         inv_fsaverage[_<condition>]-lh/rh.stc (morphed).
 """
 
 import os
@@ -240,7 +241,8 @@ for ev in evoked_list:
         create_product_json(product_items)
         sys.exit(1)
 
-    stc_path = os.path.join('out_dir', f'source_estimate{suffix}')
+    # neuro/meeg/stc requires inv-lh.stc / inv-rh.stc
+    stc_path = os.path.join('out_dir', f'inv{suffix}')
     try:
         stc.save(stc_path, overwrite=True)
         # Load it back before reporting success, so a truncated or corrupt write
@@ -268,7 +270,7 @@ for ev in evoked_list:
                         subjects_dir=subjects_dir
                     )
                 stc_morphed = morph.apply(stc)
-                morph_path  = os.path.join('out_dir', f'source_estimate_fsaverage{suffix}')
+                morph_path  = os.path.join('out_dir', f'inv_fsaverage{suffix}')
                 stc_morphed.save(morph_path, overwrite=True)
                 add_info_to_product(product_items, f"Morphed → fsaverage: {morph_path}", "info")
             except Exception as e:
