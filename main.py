@@ -7,7 +7,8 @@ Inputs : inverse_operator-inv.fif (from app-inverse-v2),
          one STC is saved per condition.
 Outputs: inv[_<condition>]-lh/rh.stc files (inv-lh.stc / inv-rh.stc for a single
          condition, the names the neuro/meeg/stc datatype requires),
-         inv_fsaverage[_<condition>]-lh/rh.stc (morphed).
+         inv_fsaverage[_<condition>]-lh/rh.stc (morphed to the fsaverage ico-5 grid,
+         the same for every subject, fsaverage itself included).
 """
 
 import os
@@ -34,6 +35,7 @@ from brainlife_utils import (
     add_info_to_product,
     add_image_to_product,
     create_product_json,
+    exit_with_error,
 )
 
 setup_matplotlib_backend()
@@ -215,7 +217,33 @@ else:
                         f"Using FreeSurfer subject '{subject}' from {subjects_dir}.", "info")
 
 morph_to_fsaverage = config.get('morph_to_fsaverage', False)
+if isinstance(morph_to_fsaverage, str) and morph_to_fsaverage.strip().lower() in ('true', 'false'):
+    morph_to_fsaverage = morph_to_fsaverage.strip().lower() == 'true'
+if morph_to_fsaverage is None:
+    morph_to_fsaverage = False
+if not isinstance(morph_to_fsaverage, bool):
+    exit_with_error(product_items,
+                    f"morph_to_fsaverage must be true or false, got {morph_to_fsaverage!r}.")
 morph = None   # computed once from first STC, reused for all conditions
+morph_subjects_dir = None
+
+
+def _morph_setup(stc_subject):
+    """A subjects dir of our own holding the source subject and fsaverage: the input
+    directories may be read-only, and the morph needs both subjects in one place."""
+    msd = os.path.abspath('morph_subjects')
+    os.makedirs(msd, exist_ok=True)
+    fsa = str(mne.datasets.fetch_fsaverage(verbose=False))
+    links = {'fsaverage': fsa}
+    if stc_subject != 'fsaverage':
+        links[stc_subject] = os.path.join(subjects_dir, subject)
+    for name, target in links.items():
+        if not os.path.isdir(target):
+            raise FileNotFoundError(f"FreeSurfer subject directory not found: {target}")
+        link = os.path.join(msd, name)
+        if not os.path.lexists(link):
+            os.symlink(os.path.abspath(target), link)
+    return msd
 
 # == APPLY INVERSE — LOOP OVER CONDITIONS ==
 stc_list = []   # (label, stc) for QC figures
@@ -254,27 +282,33 @@ for ev in evoked_list:
         create_product_json(product_items)
         sys.exit(1)
 
-    # Morph to fsaverage
-    if morph_to_fsaverage and subject and subjects_dir:
-        if subject == 'fsaverage':
-            stc_morphed = stc
-            if len(stc_list) == 0:
-                add_info_to_product(product_items, "Already in fsaverage — skipping morph.", "info")
-        else:
-            try:
-                if morph is None:
-                    if not os.path.isdir(os.path.join(subjects_dir, 'fsaverage')):
-                        mne.datasets.fetch_fsaverage(subjects_dir=subjects_dir)
-                    morph = mne.compute_source_morph(
-                        stc, subject_from=subject, subject_to='fsaverage',
-                        subjects_dir=subjects_dir
-                    )
-                stc_morphed = morph.apply(stc)
-                morph_path  = os.path.join('out_dir', f'inv_fsaverage{suffix}')
-                stc_morphed.save(morph_path, overwrite=True)
-                add_info_to_product(product_items, f"Morphed → fsaverage: {morph_path}", "info")
-            except Exception as e:
-                add_info_to_product(product_items, f"Could not morph [{label}]: {e}", "warning")
+    # Morph to fsaverage: every subject, fsaverage included, goes to the same ico-5
+    # grid so that STCs of different subjects can be averaged vertex by vertex.
+    if morph_to_fsaverage:
+        stc_subject = stc.subject or subject
+        try:
+            if morph is None:
+                if stc_subject != 'fsaverage' and stc_subject != subject and subject != 'fsaverage':
+                    add_info_to_product(product_items,
+                                        f"The source estimate belongs to subject '{stc_subject}'; "
+                                        f"morphing it with the FreeSurfer subject '{subject}'.", "info")
+                if stc_subject != 'fsaverage' and subject == 'fsaverage':
+                    raise RuntimeError(f"the source estimate belongs to subject '{stc_subject}', "
+                                       "but no FreeSurfer subject was supplied to morph it from")
+                morph_subjects_dir = _morph_setup(stc_subject)
+                morph = mne.compute_source_morph(
+                    stc, subject_from=stc_subject, subject_to='fsaverage',
+                    subjects_dir=morph_subjects_dir, spacing=5
+                )
+            stc_morphed = morph.apply(stc)
+            morph_path = os.path.join('out_dir', f'inv_fsaverage{suffix}')
+            stc_morphed.save(morph_path, overwrite=True)
+            mne.read_source_estimate(morph_path)
+            add_info_to_product(product_items,
+                                f"Morphed [{label}] from '{stc_subject}' to the fsaverage ico-5 grid "
+                                f"({stc_morphed.data.shape[0]} vertices): {morph_path}", "info")
+        except Exception as e:
+            exit_with_error(product_items, f"Could not morph [{label}] to fsaverage: {e}")
 
     stc_list.append((label, stc, ev))
 

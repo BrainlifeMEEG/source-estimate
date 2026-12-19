@@ -16,7 +16,7 @@
 
 > **Applies a pre-computed inverse operator to evoked MEG/EEG data (or to averaged epochs) with MNE-Python and produces source estimates (STCs), optionally morphed to fsaverage, with QC figures and an HTML report.**
 
-Calls `mne.minimum_norm.apply_inverse` once per evoked condition and saves one STC per condition, named after the `comment` of each evoked object. The sensor data come from `epo` (averaged to a single grand-average evoked) if that file is given, otherwise from `evoked` (single or multi-condition). Each evoked gets an EEG average-reference projection (if it has EEG channels), a `(None, 0)` baseline correction and an optional crop to `tmin`-`tmax`. With `morph_to_fsaverage` the STCs are also morphed to fsaverage. The FreeSurfer subject (`freesurfer`) is used for the brain-surface plots and the morph; without it the fsaverage template is used for the plots. Writes the STCs to `out_dir`, figures to `out_figs`, `out_report/report.html` and a `product.json` with status messages, the peak vertex of the grand average and figure thumbnails. Use it as the last step of the source reconstruction pipeline, after the Inverse Operator app.
+Calls `mne.minimum_norm.apply_inverse` once per evoked condition and saves one STC per condition, named after the `comment` of each evoked object. The sensor data come from `epo` (averaged to a single grand-average evoked) if that file is given, otherwise from `evoked` (single or multi-condition). Each evoked gets an EEG average-reference projection (if it has EEG channels), a `(None, 0)` baseline correction and an optional crop to `tmin`-`tmax`. With `morph_to_fsaverage` the STCs are also morphed to the fsaverage ico-5 grid, the same for every subject, so that STCs can be averaged across subjects. The FreeSurfer subject (`freesurfer`) is used for the brain-surface plots and the morph; without it the fsaverage template is used for the plots. Writes the STCs to `out_dir`, figures to `out_figs`, `out_report/report.html` and a `product.json` with status messages, the peak vertex of the grand average and figure thumbnails. Use it as the last step of the source reconstruction pipeline, after the Inverse Operator app.
 
 | | |
 |---|---|
@@ -40,7 +40,7 @@ Calls `mne.minimum_norm.apply_inverse` once per evoked condition and saves one S
 
 | Output | Datatype | Description |
 |---|---|---|
-| `out_dir` | `neuro/meeg/stc` (tag `stc`) | Source estimates: `inv-lh.stc` / `inv-rh.stc` (the names the `neuro/meeg/stc` datatype requires) for a single condition; with several conditions one pair per condition, `inv_<label>-lh.stc` / `-rh.stc`. Plus fsaverage-morphed copies (`inv_fsaverage[_<label>]-lh.stc` / `-rh.stc`) if `morph_to_fsaverage` is true. |
+| `out_dir` | `neuro/meeg/stc` (tag `stc`) | Source estimates: `inv-lh.stc` / `inv-rh.stc` (the names the `neuro/meeg/stc` datatype requires) for a single condition; with several conditions one pair per condition, `inv_<label>-lh.stc` / `-rh.stc`. Plus copies morphed to the fsaverage ico-5 grid (`inv_fsaverage[_<label>]-lh.stc` / `-rh.stc`, 10242 vertices per hemisphere) if `morph_to_fsaverage` is true. |
 | `out_figs` | `generic/image/png` | Evoked butterfly plot, source time courses per condition (and grand average), brain-surface filmstrips (`brain_lh.png`, `brain_rh.png` and their `_thumb` versions). |
 | `out_report` | `report/html` | HTML QC report (`report.html`) with the figures and an interactive STC viewer per condition. |
 
@@ -54,7 +54,7 @@ Calls `mne.minimum_norm.apply_inverse` once per evoked condition and saves one S
 | `pick_ori` | string | `None` | Source orientation passed to `apply_inverse`: blank/`None` combines the orientations, `normal` keeps the surface-normal component. |
 | `tmin` | number | `None` | If set, crops each evoked to start at `tmin` (s) before applying the inverse. Blank = no crop at the start. |
 | `tmax` | number | `None` | If set, crops each evoked to end at `tmax` (s) before applying the inverse. Blank = no crop at the end. |
-| `morph_to_fsaverage` | boolean | `false` | If true, also saves each STC morphed to fsaverage (skipped when the subject already is `fsaverage`). |
+| `morph_to_fsaverage` | boolean | `false` | If true, also saves each STC morphed to the fsaverage ico-5 grid, fsaverage subjects included. |
 | `subject` | string | `None` | FreeSurfer subject name. Blank = detected from the `freesurfer` directory, or `fsaverage` without one. |
 | `subjects_dir` | string | `None` | FreeSurfer `SUBJECTS_DIR`. Blank = detected from the `freesurfer` directory, or the fsaverage template location without one. |
 
@@ -68,7 +68,7 @@ Calls `mne.minimum_norm.apply_inverse` once per evoked condition and saves one S
 
 1. Open the App page: [doi.org/10.25663/brainlife.app.906](https://doi.org/10.25663/brainlife.app.906).
 2. Select the inverse operator (`inverse`) and either epochs (`epo`) or evoked data (`evoked`); if both are selected, `epo` is used. Optionally select a FreeSurfer subject (`freesurfer`) for brain-surface plots and morphing.
-3. Set `method`, `snr`, `pick_ori` and `tmin`/`tmax` as needed; the defaults are listed under Configuration Parameters. `morph_to_fsaverage`, `subject` and `subjects_dir` are read from `config.json` but are not offered by the registered App form.
+3. Set `method`, `snr`, `pick_ori` and `tmin`/`tmax` as needed; the defaults are listed under Configuration Parameters. Set `morph_to_fsaverage` to also save the STCs on the common fsaverage grid. `subject` and `subjects_dir` are read from `config.json` but are not offered by the registered App form.
 4. Press **Execute**. The source estimates (`out_dir`, `neuro/meeg/stc`) and the HTML report (`out_report`, `report/html`) are saved to the project.
 
 ### Locally
@@ -113,7 +113,7 @@ Requires Singularity/Apptainer, which pulls the image `brainlifemeeg/mne-freesur
 | `pick_ori` | string | `None` | Source orientation passed to `apply_inverse`. Blank or `None` = the default of `apply_inverse` (orientations combined, one value per vertex); `normal` = surface-normal component only. Any other value is passed to MNE unchanged, and a value MNE rejects is a fatal error. |
 | `tmin` | number | `None` | If set, each evoked is cropped to `[tmin, tmax]` seconds before applying the inverse. Blank = no crop at the start. A non-numeric value is a fatal error. |
 | `tmax` | number | `None` | If set, each evoked is cropped to `[tmin, tmax]` seconds before applying the inverse. Blank = no crop at the end. A non-numeric value is a fatal error. |
-| `morph_to_fsaverage` | boolean | `false` | If true, morphs each STC to the fsaverage template and saves it as `inv_fsaverage[_<label>]`. Skipped (with a message) when the FreeSurfer subject is already `fsaverage`, and skipped when no FreeSurfer subject can be determined. A failed morph is a warning, not an error. |
+| `morph_to_fsaverage` | boolean | `false` | If true, morphs each STC to the fsaverage ico-5 grid (`spacing=5`, 10242 vertices per hemisphere) and saves it as `inv_fsaverage[_<label>]`. STCs already on fsaverage are morphed too, so every subject ends on the same vertices. A STC of another subject needs its FreeSurfer subject (`freesurfer`, with `surf/?h.sphere.reg`). A failed morph fails the task. |
 | `subject` | string | `None` | FreeSurfer subject name. Blank = the name of the `freesurfer` directory (or of its first sub-directory containing `mri`), or `fsaverage` when there is no FreeSurfer input. |
 | `subjects_dir` | string | `None` | FreeSurfer `SUBJECTS_DIR`. Blank = the parent of the `freesurfer` directory (or the `freesurfer` directory itself when the subject is a sub-directory), or the location of the fsaverage template when there is no FreeSurfer input. |
 
